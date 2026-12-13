@@ -1,71 +1,165 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
-import { FileText, FlaskConical, Leaf, ScrollText } from "lucide-react";
-import { decodeText, SAMPLE_TEXT } from "@/lib/botany";
-import { useUploadedDocument } from "@/lib/doc-store";
+import { createFileRoute } from "@tanstack/react-router";
+import { Fragment, useState, type FormEvent } from "react";
+import { ArrowRight, BadgeCheck, Dna, FileText, FlaskConical, Leaf, Search, Sparkles, Target } from "lucide-react";
 import { PageIntro, meta } from "@/components/PageIntro";
+import { DISCOVERY_PATHS, findDiscoveryPath, type DiscoveryPath } from "@/lib/medmall-data";
 
 export const Route = createFileRoute("/")({
-  head: () => meta("Document Decoder — Medmall", "Extract plants, ailments and candidate compounds from historical herbal texts."),
-  component: Decoder,
+  head: () => meta("Discovery Search — Medmall", "Trace traditional botanical knowledge through plants, compounds, and modern medicinal targets."),
+  component: DiscoverySearch,
 });
 
-function Decoder() {
-  const uploaded = useUploadedDocument();
-  const [text, setText] = useState(SAMPLE_TEXT);
-  const [source, setSource] = useState("Sample: Apothecary herbal, 1785");
-  useEffect(() => { if (uploaded) { setText(uploaded.text); setSource(uploaded.name); } }, [uploaded]);
-  const findings = useMemo(() => decodeText(text), [text]);
+const QUICK_SEARCHES = [
+  { label: "Devil's Claw (Sengaparile) → Harpagoside → COX-2 Inhibition", id: "devils-claw" },
+  { label: "Kalahari Melon → Citrulline → Nitric Oxide Production", id: "kalahari-melon" },
+  { label: "Hoodia Gordonii → P57 Compound → Hypothalamus Satiety", id: "hoodia" },
+];
+
+function DiscoverySearch() {
+  const [query, setQuery] = useState("");
+  const [result, setResult] = useState<DiscoveryPath | null>(DISCOVERY_PATHS[0] ?? null);
+
+  function search(event: FormEvent) {
+    event.preventDefault();
+    setResult(findDiscoveryPath(query));
+  }
+
+  function chooseQuickSearch(id: string, label: string) {
+    setQuery(label);
+    setResult(DISCOVERY_PATHS.find((path) => path.id === id) ?? null);
+  }
 
   return (
     <>
-      <p className="mb-6 text-sm text-muted-foreground">Decoding traditional botanical knowledge into modern pharmaceutical discoveries.</p>
-      <PageIntro eyebrow="Module 01" title="Document Decoder">
-        Paste or upload a historical remedy text. Medmall identifies the plants it names, the ailments they treated, and the known active compounds behind them.
+      <PageIntro eyebrow="Traditional knowledge → modern medicine" title="Discovery Search">
+        Decoding Traditional Botanical Knowledge into Modern Medicine. Search across historical sources, species, molecules, and biological targets.
       </PageIntro>
-      <div className="grid gap-6 lg:grid-cols-2">
-        <section className="rounded-xl border border-accent/25 bg-card p-5">
-          <div className="mb-3 flex items-center justify-between gap-3">
-            <h2 className="flex min-w-0 items-center gap-2 font-medium text-accent"><ScrollText className="h-4 w-4 shrink-0" /><span className="truncate">{source}</span></h2>
-            <button onClick={() => { setText(SAMPLE_TEXT); setSource("Sample: Apothecary herbal, 1785"); }} className="shrink-0 text-xs text-muted-foreground hover:text-foreground">Reset sample</button>
-          </div>
-          <label htmlFor="doc" className="sr-only">Source text</label>
-          <textarea id="doc" value={text} onChange={(e) => { setText(e.target.value); setSource("Edited text"); }}
-            className="h-96 w-full resize-none rounded-lg border border-input bg-background/60 p-4 font-mono text-sm leading-relaxed text-foreground/90 outline-hidden focus:border-accent/60" />
-          <p className="mt-2 font-mono text-xs text-muted-foreground">{text.length.toLocaleString()} chars · {text.split(/\s+/).filter(Boolean).length} tokens</p>
-        </section>
-        <section className="space-y-3">
-          <div className="flex items-center justify-between">
-            <h2 className="font-medium">Extracted entities</h2>
-            <span className="font-mono text-xs text-primary">{findings.length} plant{findings.length === 1 ? "" : "s"} found</span>
-          </div>
-          {findings.length === 0 && (
-            <div className="rounded-xl border border-dashed border-border p-10 text-center text-muted-foreground">
-              <FileText className="mx-auto mb-3 h-8 w-8" />No known botanicals detected in this text yet.
-            </div>
-          )}
-          {findings.map((f) => (
-            <article key={f.plant.id} className="rounded-xl border border-border bg-card p-4 transition hover:border-primary/40">
-              <div className="flex items-start gap-3">
-                <span className="rounded-lg bg-primary/10 p-2 text-primary"><Leaf className="h-4 w-4" /></span>
-                <div className="min-w-0 flex-1">
-                  <h3 className="font-medium">{f.plant.common} <span className="italic text-muted-foreground">· {f.plant.latin}</span></h3>
-                  <p className="mt-1 text-sm text-muted-foreground">"{f.snippet}"</p>
-                  <div className="mt-3 flex flex-wrap gap-1.5">
-                    {f.ailments.map((a) => <span key={a} className="rounded-md bg-accent/10 px-2 py-0.5 text-xs text-accent">{a}</span>)}
-                    {f.plant.compounds.map((c) => (
-                      <span key={c.name} className="inline-flex items-center gap-1 rounded-md bg-secondary/10 px-2 py-0.5 font-mono text-xs text-secondary"><FlaskConical className="h-3 w-3" />{c.name}</span>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            </article>
-          ))}
-          {findings.length > 0 && (
-            <Link to="/knowledge-graph" className="inline-block text-sm text-secondary hover:underline">View these links in the Knowledge Graph →</Link>
-          )}
-        </section>
+
+      <form onSubmit={search} className="relative mx-auto max-w-5xl">
+        <Search className="pointer-events-none absolute left-5 top-1/2 h-5 w-5 -translate-y-1/2 text-primary" />
+        <input
+          aria-label="Search traditional medicinal knowledge"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder="e.g., Which Kalahari plants contain compounds that inhibit joint inflammation?"
+          className="h-16 w-full rounded-2xl border border-primary/30 bg-card py-4 pl-14 pr-32 text-sm shadow-glow outline-none transition placeholder:text-muted-foreground/70 focus:border-primary/70 md:text-base"
+        />
+        <button type="submit" className="absolute right-2 top-2 inline-flex h-12 items-center gap-2 rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground transition hover:brightness-110">
+          <Sparkles className="h-4 w-4" /> Trace path
+        </button>
+      </form>
+
+      <div className="mx-auto mt-4 flex max-w-5xl flex-wrap gap-2">
+        {QUICK_SEARCHES.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            onClick={() => chooseQuickSearch(item.id, item.label)}
+            className={`rounded-full border px-3 py-1.5 text-left font-mono text-[11px] transition ${result?.id === item.id ? "border-secondary/50 bg-secondary/10 text-secondary" : "border-border bg-card/60 text-muted-foreground hover:border-secondary/40 hover:text-secondary"}`}
+          >
+            {item.label}
+          </button>
+        ))}
       </div>
+
+      {result ? <PathResult path={result} /> : (
+        <section className="mx-auto mt-10 max-w-5xl rounded-2xl border border-dashed border-border bg-card/50 p-12 text-center">
+          <Dna className="mx-auto mb-4 h-9 w-9 text-muted-foreground" />
+          <h2 className="text-xl font-semibold">No direct path in this demonstration dataset</h2>
+          <p className="mx-auto mt-2 max-w-xl text-sm text-muted-foreground">Try one of the three suggested searches above to explore a document-to-target connection.</p>
+        </section>
+      )}
     </>
+  );
+}
+
+function PathResult({ path }: { path: DiscoveryPath }) {
+  const steps = [
+    { kind: "Document", title: path.document, subtitle: path.documentMeta, icon: FileText, style: "border-accent/40 bg-accent/10 text-accent" },
+    { kind: "Plant", title: path.plant, subtitle: path.latin, icon: Leaf, style: "border-primary/40 bg-primary/10 text-primary" },
+    { kind: "Compound", title: path.compound, subtitle: `CID ${path.cid}`, icon: FlaskConical, style: "border-secondary/40 bg-secondary/10 text-secondary" },
+    { kind: "Target", title: path.target, subtitle: "Medicinal pathway", icon: Target, style: "border-target/40 bg-target/10 text-target" },
+  ];
+
+  return (
+    <section className="mx-auto mt-8 max-w-6xl overflow-hidden rounded-2xl border border-border bg-card shadow-2xl">
+      <div className="flex flex-col gap-4 border-b border-border bg-background/30 p-5 sm:flex-row sm:items-center sm:justify-between md:p-6">
+        <div>
+          <div className="mb-2 flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.18em] text-primary">
+            <BadgeCheck className="h-4 w-4" /> Direct Medicinal Connection Found
+          </div>
+          <h2 className="text-lg font-semibold md:text-xl">3-Hop Graph Traversal</h2>
+        </div>
+        <div className="flex items-center gap-3 rounded-xl border border-primary/30 bg-primary/5 px-4 py-3">
+          <div className="relative h-11 w-11 rounded-full border-4 border-muted border-t-primary border-r-primary" />
+          <div><div className="font-mono text-2xl font-semibold text-primary">{path.confidence}%</div><div className="text-[10px] uppercase tracking-wider text-muted-foreground">Confidence score</div></div>
+        </div>
+      </div>
+
+      <div className="p-5 md:p-6">
+        <div className="flex flex-col items-stretch gap-2 lg:flex-row lg:items-center">
+          {steps.map((step, index) => {
+            const Icon = step.icon;
+            return (
+              <Fragment key={step.kind}>
+                <div className={`min-w-0 flex-1 rounded-xl border p-4 ${step.style}`}>
+                  <div className="mb-2 flex items-center gap-2 font-mono text-[10px] uppercase tracking-wider opacity-80"><Icon className="h-3.5 w-3.5" />{step.kind}</div>
+                  <p className="break-words text-sm font-medium text-foreground">{step.title}</p>
+                  <p className="mt-1 truncate font-mono text-[10px] opacity-80" title={step.subtitle}>{step.subtitle}</p>
+                </div>
+                {index < steps.length - 1 && <ArrowRight className="mx-auto h-4 w-4 shrink-0 rotate-90 text-muted-foreground lg:rotate-0" />}
+              </Fragment>
+            );
+          })}
+        </div>
+
+        <p className="mt-4 flex items-center gap-2 text-xs text-muted-foreground"><BadgeCheck className="h-3.5 w-3.5 text-primary" /> Demonstration confidence · Taxonomy and compound references prepared for PubChem & GBIF verification.</p>
+
+        <div className="mt-6 grid gap-5 lg:grid-cols-[1fr_330px]">
+          <div className="rounded-xl border border-accent/25 bg-accent/5 p-5">
+            <div className="mb-3 flex items-center gap-2 font-mono text-xs uppercase tracking-wider text-accent"><FileText className="h-4 w-4" /> Historical source quote</div>
+            <blockquote className="border-l-2 border-accent pl-4 text-lg font-medium leading-relaxed text-foreground/90">“{path.quote}”</blockquote>
+            <p className="mt-4 font-mono text-xs text-accent/80">{path.source}</p>
+            <div className="mt-5 flex flex-wrap gap-2">
+              {path.synonyms.map((synonym) => <span key={synonym} className="rounded-full border border-border bg-background/40 px-2.5 py-1 text-[11px] text-muted-foreground">{synonym}</span>)}
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-secondary/25 bg-background/50 p-5">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2 font-mono text-xs uppercase tracking-wider text-secondary"><FlaskConical className="h-4 w-4" /> Structure preview</div>
+              <span className="font-mono text-[10px] text-muted-foreground">2D schematic</span>
+            </div>
+            <MoleculeStructure />
+            <div className="grid grid-cols-2 gap-3 border-t border-border pt-4 text-xs">
+              <div><p className="text-muted-foreground">Molecular weight</p><p className="mt-1 font-mono text-secondary">{path.weight}</p></div>
+              <div><p className="text-muted-foreground">Formula</p><p className="mt-1 font-mono text-secondary">{path.formula}</p></div>
+            </div>
+            <a href={`https://pubchem.ncbi.nlm.nih.gov/compound/${path.cid}`} target="_blank" rel="noreferrer" className="mt-4 inline-flex items-center gap-1.5 text-xs font-medium text-secondary hover:underline">Open PubChem reference <ArrowRight className="h-3 w-3" /></a>
+          </div>
+        </div>
+        <p className="mt-5 text-[11px] text-muted-foreground">Research demonstration only. Historical use and graph confidence do not establish clinical safety or efficacy.</p>
+      </div>
+    </section>
+  );
+}
+
+function MoleculeStructure() {
+  return (
+    <svg viewBox="0 0 280 145" className="my-3 h-36 w-full" role="img" aria-label="Stylized chemical structure preview">
+      <g fill="none" stroke="var(--secondary)" strokeWidth="2">
+        <path d="M45 76 75 58 105 76 105 110 75 128 45 110Z" />
+        <path d="m105 76 35-20 35 20v34l-35 20-35-20" />
+        <path d="m175 76 34-20 34 20v34l-34 20-34-20" opacity=".65" />
+        <path d="m75 58 0-28m30 98 0 12m70-84 0-24m34 98 0 10" />
+        <path d="m51 79 24-14 24 14m47 1 28-17m41 17 24-14" opacity=".55" />
+      </g>
+      <g fill="var(--secondary)" fontSize="11" fontFamily="var(--font-mono)">
+        <text x="65" y="24">OH</text><text x="99" y="145">OH</text><text x="163" y="25">O</text><text x="198" y="145">OH</text><text x="238" y="67">O</text>
+      </g>
+      <g fill="var(--secondary)">
+        {[[45,76],[75,58],[105,76],[105,110],[75,128],[45,110],[140,56],[175,76],[175,110],[140,130],[209,56],[243,76],[243,110],[209,130]].map(([cx,cy]) => <circle key={`${cx}-${cy}`} cx={cx} cy={cy} r="3" />)}
+      </g>
+    </svg>
   );
 }

@@ -1,85 +1,157 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
-import { PLANTS } from "@/lib/botany";
+import { useEffect, useState } from "react";
+import { BadgeCheck, ExternalLink, FileText, FlaskConical, Leaf, MapPin, Network, ShieldCheck, Target, X } from "lucide-react";
 import { PageIntro, meta } from "@/components/PageIntro";
+import { DISCOVERY_PATHS, GRAPH_EDGES, GRAPH_NODES, type GraphKind, type GraphNode } from "@/lib/medmall-data";
 
 export const Route = createFileRoute("/knowledge-graph")({
-  head: () => meta("Knowledge Graph — Medmall", "Explore links between plants, compounds and biological targets."),
-  component: Graph,
+  head: () => meta("Knowledge Network — Medmall", "Explore an interactive network of historical documents, African plants, compounds, and medical targets."),
+  component: KnowledgeNetwork,
 });
 
-type Node = { id: string; label: string; kind: "plant" | "compound" | "target"; x: number; y: number };
+type Filter = "all" | GraphKind;
+const FILTERS: { id: Filter; label: string }[] = [
+  { id: "all", label: "All Nodes" },
+  { id: "document", label: "Documents" },
+  { id: "plant", label: "Plants" },
+  { id: "compound", label: "Chemicals" },
+  { id: "target", label: "Diseases" },
+];
+const COLORS: Record<GraphKind, string> = { document: "var(--accent)", plant: "var(--primary)", compound: "var(--secondary)", target: "var(--target)" };
+const KIND_LABELS: Record<GraphKind, string> = { document: "Historical document", plant: "Botanical plant", compound: "Chemical compound", target: "Medical target" };
 
-function Graph() {
-  const [sel, setSel] = useState<string | null>(null);
-  const { nodes, edges } = useMemo(() => {
-    const nodes: Node[] = []; const edges: [string, string][] = [];
-    const targets = [...new Set(PLANTS.flatMap((p) => p.compounds.map((c) => c.target)))];
-    const comps = PLANTS.flatMap((p) => p.compounds);
-    PLANTS.forEach((p, i) => nodes.push({ id: "p:" + p.id, label: p.common, kind: "plant", x: 110, y: 40 + i * (520 / PLANTS.length) }));
-    comps.forEach((c, i) => nodes.push({ id: "c:" + c.name, label: c.name, kind: "compound", x: 450, y: 30 + i * (540 / comps.length) }));
-    targets.forEach((t, i) => nodes.push({ id: "t:" + t, label: t, kind: "target", x: 790, y: 40 + i * (520 / targets.length) }));
-    PLANTS.forEach((p) => p.compounds.forEach((c) => { edges.push(["p:" + p.id, "c:" + c.name]); edges.push(["c:" + c.name, "t:" + c.target]); }));
-    return { nodes, edges };
+function KnowledgeNetwork() {
+  const [filter, setFilter] = useState<Filter>("all");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
+  const selected = GRAPH_NODES.find((node) => node.id === selectedId);
+  const hovered = GRAPH_NODES.find((node) => node.id === hoveredId);
+  const visibleNodes = filter === "all" ? GRAPH_NODES : GRAPH_NODES.filter((node) => node.kind === filter);
+  const visibleIds = new Set(visibleNodes.map((node) => node.id));
+  const byId = new Map(GRAPH_NODES.map((node) => [node.id, node]));
+
+  useEffect(() => {
+    function closeOnEscape(event: KeyboardEvent) { if (event.key === "Escape") setSelectedId(null); }
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
   }, []);
-  const byId = new Map(nodes.map((n) => [n.id, n]));
-  const linked = new Set<string>();
-  if (sel) {
-    const walk = (id: string, dir: 0 | 1) => edges.forEach((e) => { if (e[dir] === id && !linked.has(e[1 - dir]!)) { linked.add(e[1 - dir]!); walk(e[1 - dir]!, dir); } });
-    linked.add(sel); walk(sel, 0); walk(sel, 1);
-  }
-  const color = { plant: "var(--primary)", compound: "var(--secondary)", target: "var(--accent)" };
-  const selNode = sel ? byId.get(sel) : undefined;
 
   return (
     <>
-      <PageIntro eyebrow="Module 02" title="Knowledge Graph">Plants → active compounds → biological targets. Click any node to trace its lineage.</PageIntro>
-      <div className="grid gap-6 lg:grid-cols-[1fr_280px]">
-        <div className="overflow-x-auto rounded-xl border border-border bg-card p-2">
-          <svg viewBox="-60 0 1040 580" className="min-w-[700px]">
-            {edges.map(([a, b], i) => {
-              const A = byId.get(a), B = byId.get(b); if (!A || !B) return null;
-              const on = sel && linked.has(a) && linked.has(b);
-              return <path key={i} d={`M${A.x},${A.y} C${(A.x + B.x) / 2},${A.y} ${(A.x + B.x) / 2},${B.y} ${B.x},${B.y}`} fill="none"
-                stroke={on ? "var(--secondary)" : "var(--border)"} strokeWidth={on ? 2 : 1} opacity={sel && !on ? 0.3 : 1} />;
+      <PageIntro eyebrow="Connected evidence explorer" title="Knowledge Network">
+        Trace documents, plants, compounds, and targets. Hover for a quick preview; select a node to inspect its evidence and provenance.
+      </PageIntro>
+
+      <section className="relative overflow-hidden rounded-2xl border border-border bg-card/70">
+        <div className="absolute left-4 right-4 top-4 z-10 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap gap-1 rounded-xl border border-border bg-background/90 p-1 shadow-xl backdrop-blur">
+            {FILTERS.map((item) => (
+              <button key={item.id} onClick={() => setFilter(item.id)} className={`rounded-lg px-3 py-1.5 text-xs transition ${filter === item.id ? "bg-muted text-foreground" : "text-muted-foreground hover:text-foreground"}`}>
+                {item.label}
+              </button>
+            ))}
+          </div>
+          <div className="hidden items-center gap-2 rounded-full border border-primary/30 bg-background/90 px-3 py-1.5 font-mono text-[10px] text-primary md:flex"><Network className="h-3.5 w-3.5" /> 12 entities · 9 relationships</div>
+        </div>
+
+        <div className="relative h-[680px] overflow-x-auto pt-12">
+          <svg viewBox="0 0 1010 650" className="h-full min-w-[850px]" role="img" aria-label="Interactive medicinal knowledge graph">
+            <defs>
+              <pattern id="network-grid" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M32 0H0V32" fill="none" stroke="var(--border)" strokeWidth=".6" opacity=".45" /></pattern>
+            </defs>
+            <rect width="1010" height="650" fill="url(#network-grid)" />
+            {GRAPH_EDGES.map(([fromId, toId]) => {
+              const from = byId.get(fromId);
+              const to = byId.get(toId);
+              if (!from || !to || !visibleIds.has(fromId) || !visibleIds.has(toId)) return null;
+              const active = selected?.pathId === from.pathId;
+              const middle = (from.x + to.x) / 2;
+              return <path key={`${fromId}-${toId}`} d={`M${from.x},${from.y} C${middle},${from.y} ${middle},${to.y} ${to.x},${to.y}`} fill="none" stroke={active ? COLORS[from.kind] : "var(--border)"} strokeWidth={active ? 3 : 1.5} opacity={selected && !active ? 0.25 : 0.9} className="transition-all" />;
             })}
-            {nodes.map((n) => {
-              const dim = sel && !linked.has(n.id);
+            {visibleNodes.map((node) => {
+              const active = selected?.pathId === node.pathId;
               return (
-                <g key={n.id} role="button" tabIndex={0} aria-label={n.label} onClick={() => setSel(sel === n.id ? null : n.id)}
-                  onKeyDown={(e) => e.key === "Enter" && setSel(sel === n.id ? null : n.id)} className="cursor-pointer" opacity={dim ? 0.25 : 1}>
-                  <circle cx={n.x} cy={n.y} r={sel === n.id ? 9 : 6} fill={color[n.kind]} style={{ filter: `drop-shadow(0 0 6px ${color[n.kind]})` }} />
-                  <text x={n.kind === "plant" ? n.x - 14 : n.x + 14} y={n.y + 4} textAnchor={n.kind === "plant" ? "end" : "start"} fontSize="12" fill="var(--foreground)">{n.label}</text>
+                <g
+                  key={node.id}
+                  role="button"
+                  tabIndex={0}
+                  aria-label={`Open ${node.label} details`}
+                  onClick={() => setSelectedId(node.id)}
+                  onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") setSelectedId(node.id); }}
+                  onMouseEnter={() => setHoveredId(node.id)}
+                  onMouseLeave={() => setHoveredId(null)}
+                  onFocus={() => setHoveredId(node.id)}
+                  onBlur={() => setHoveredId(null)}
+                  className="cursor-pointer outline-none"
+                  opacity={selected && !active ? 0.35 : 1}
+                >
+                  <circle cx={node.x} cy={node.y} r="43" fill={COLORS[node.kind]} opacity={active ? 0.14 : 0.05} />
+                  <circle cx={node.x} cy={node.y} r={active ? 33 : 29} fill="var(--card)" stroke={COLORS[node.kind]} strokeWidth={active ? 3 : 2} style={{ filter: `drop-shadow(0 0 9px ${COLORS[node.kind]})` }} className="transition-all" />
+                  <NodeIcon node={node} />
+                  <text x={node.x} y={node.y + 54} textAnchor="middle" fill="var(--foreground)" fontSize="13" fontWeight="500">{node.label.length > 27 ? `${node.label.slice(0, 25)}…` : node.label}</text>
+                  <text x={node.x} y={node.y + 72} textAnchor="middle" fill={COLORS[node.kind]} fontSize="9" fontFamily="var(--font-mono)" letterSpacing="1">{node.kind.toUpperCase()}</text>
                 </g>
               );
             })}
           </svg>
+
+          {hovered && visibleIds.has(hovered.id) && (
+            <div className="pointer-events-none absolute z-20 hidden w-64 rounded-xl border border-border bg-popover p-4 shadow-2xl sm:block" style={{ left: `${(hovered.x / 1010) * 100}%`, top: `${(hovered.y / 650) * 100 + 7}%`, transform: "translate(-50%, -100%)" }}>
+              <p className="font-mono text-[10px] uppercase tracking-wider" style={{ color: COLORS[hovered.kind] }}>{KIND_LABELS[hovered.kind]}</p>
+              <p className="mt-1 text-sm font-semibold">{hovered.label}</p>
+              <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{hovered.meta}</p>
+              <p className="mt-3 text-[10px] text-muted-foreground">Click to open full details →</p>
+            </div>
+          )}
         </div>
-        <aside className="space-y-4">
-          <div className="rounded-xl border border-border bg-card p-4 text-sm">
-            <h2 className="mb-3 font-medium">Legend</h2>
-            {(["plant", "compound", "target"] as const).map((k) => (
-              <div key={k} className="mb-1.5 flex items-center gap-2 capitalize text-muted-foreground"><span className="h-2.5 w-2.5 rounded-full" style={{ background: color[k] }} />{k}s</div>
-            ))}
-          </div>
-          <div className="rounded-xl border border-border bg-card p-4 text-sm">
-            <h2 className="mb-2 font-medium">Selection</h2>
-            {selNode ? (
-              <>
-                <p className="font-mono text-secondary">{selNode.label}</p>
-                <p className="mt-1 text-muted-foreground">{linked.size - 1} connected nodes</p>
-                <button onClick={() => setSel(null)} className="mt-3 text-xs text-muted-foreground hover:text-foreground">Clear</button>
-              </>
-            ) : <p className="text-muted-foreground">Nothing selected.</p>}
-          </div>
-          <div className="grid grid-cols-3 gap-2 text-center font-mono">
-            <Stat n={PLANTS.length} l="plants" /><Stat n={nodes.filter((n) => n.kind === "compound").length} l="cmpds" /><Stat n={edges.length} l="edges" />
-          </div>
-        </aside>
-      </div>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-5 py-3 text-xs text-muted-foreground">
+          <div className="flex flex-wrap gap-4">{(Object.keys(COLORS) as GraphKind[]).map((kind) => <span key={kind} className="flex items-center gap-2"><span className="h-2 w-2 rounded-full" style={{ background: COLORS[kind] }} />{KIND_LABELS[kind]}</span>)}</div>
+          <span className="font-mono text-[10px]">Select a node · ESC to close</span>
+        </div>
+      </section>
+
+      {selected && <DetailsDrawer node={selected} onClose={() => setSelectedId(null)} />}
     </>
   );
 }
-function Stat({ n, l }: { n: number; l: string }) {
-  return <div className="rounded-lg border border-border bg-card p-3"><div className="text-xl text-foreground">{n}</div><div className="text-[10px] uppercase text-muted-foreground">{l}</div></div>;
+
+function NodeIcon({ node }: { node: GraphNode }) {
+  const common = { x: node.x - 10, y: node.y - 14, width: 20, height: 28 };
+  if (node.kind === "plant") return <path d={`M${node.x - 10} ${node.y + 10}C${node.x - 10} ${node.y - 10} ${node.x} ${node.y - 14} ${node.x + 12} ${node.y - 14}C${node.x + 12} ${node.y + 4} ${node.x + 2} ${node.y + 12} ${node.x - 10} ${node.y + 10}ZM${node.x - 10} ${node.y + 10}L${node.x + 4} ${node.y - 4}`} fill="none" stroke={COLORS.plant} strokeWidth="2" />;
+  if (node.kind === "compound") return <g fill="none" stroke={COLORS.compound} strokeWidth="2"><path d={`M${node.x} ${node.y - 13}l12 7v14l-12 7-12-7V-6Z`} transform={`translate(0 ${node.y + 6})`} opacity="0" /><circle cx={node.x} cy={node.y - 8} r="5" /><circle cx={node.x - 10} cy={node.y + 8} r="5" /><circle cx={node.x + 10} cy={node.y + 8} r="5" /><path d={`M${node.x - 4} ${node.y - 4}l-4 7m14-7 4 7m-14 5h12`} /></g>;
+  if (node.kind === "target") return <g fill="none" stroke={COLORS.target} strokeWidth="2"><circle cx={node.x} cy={node.y} r="12" /><circle cx={node.x} cy={node.y} r="5" /><path d={`M${node.x} ${node.y - 18}v6m0 24v6m-18-18h6m24 0h6`} /></g>;
+  return <g {...common} fill="none" stroke={COLORS.document} strokeWidth="2"><path d={`M${node.x - 9} ${node.y - 13}h13l6 6v20h-19Z`} /><path d={`M${node.x + 4} ${node.y - 13}v6h6m-14 5h10m-10 5h10`} /></g>;
+}
+
+function DetailsDrawer({ node, onClose }: { node: GraphNode; onClose: () => void }) {
+  const path = DISCOVERY_PATHS.find((item) => item.id === node.pathId);
+  if (!path) return null;
+  return (
+    <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true" aria-label={`${node.label} details`}>
+      <button aria-label="Close details" onClick={onClose} className="absolute inset-0 bg-background/75 backdrop-blur-sm" />
+      <aside className="relative h-full w-full max-w-md overflow-y-auto border-l border-border bg-card p-6 shadow-2xl">
+        <div className="flex items-start justify-between gap-4">
+          <div><span className="font-mono text-[10px] uppercase tracking-[0.18em]" style={{ color: COLORS[node.kind] }}>{KIND_LABELS[node.kind]}</span><h2 className="mt-2 text-2xl font-semibold">{node.label}</h2><p className="mt-1 text-sm italic text-muted-foreground">{node.kind === "plant" ? path.plant : node.meta}</p></div>
+          <button autoFocus onClick={onClose} aria-label="Close panel" className="rounded-lg border border-border p-2 text-muted-foreground transition hover:bg-muted hover:text-foreground"><X className="h-4 w-4" /></button>
+        </div>
+
+        <div className="mt-7 space-y-5">
+          {node.kind === "plant" && <>
+            <DetailBlock title="Local synonyms" icon={Leaf}><div className="flex flex-wrap gap-2">{path.synonyms.map((name) => <span key={name} className="rounded-full bg-primary/10 px-3 py-1 text-xs text-primary">{name}</span>)}</div></DetailBlock>
+            <DetailBlock title="Botanical taxonomy" icon={BadgeCheck}><dl className="grid grid-cols-2 gap-4 text-sm"><div><dt className="text-xs text-muted-foreground">Family</dt><dd className="mt-1">{path.family}</dd></div><div><dt className="text-xs text-muted-foreground">Taxonomy ID</dt><dd className="mt-1 font-mono text-primary">{path.taxonomyId}</dd></div></dl></DetailBlock>
+            <DetailBlock title="Extracted chemical compounds" icon={FlaskConical}><a href={`https://pubchem.ncbi.nlm.nih.gov/compound/${path.cid}`} target="_blank" rel="noreferrer" className="flex items-center justify-between rounded-lg border border-secondary/25 bg-secondary/5 p-3 text-sm text-secondary transition hover:bg-secondary/10"><span>{path.compound}<span className="ml-2 font-mono text-[10px] opacity-70">CID {path.cid}</span></span><ExternalLink className="h-4 w-4" /></a></DetailBlock>
+            <DetailBlock title="Verified Indigenous origin" icon={MapPin}><p className="text-sm leading-relaxed">{path.origin}</p><div className="mt-3 flex items-center gap-2 rounded-lg border border-primary/30 bg-primary/5 p-3 text-xs text-primary"><ShieldCheck className="h-5 w-5" /><span><strong className="block">Nagoya Protocol provenance</strong>Demonstration stamp · researcher verification required</span></div></DetailBlock>
+          </>}
+          {node.kind === "document" && <DetailBlock title="Archived source" icon={FileText}><blockquote className="border-l-2 border-accent pl-3 text-sm leading-relaxed">“{path.quote}”</blockquote><p className="mt-3 font-mono text-xs text-accent">{path.source}</p></DetailBlock>}
+          {node.kind === "compound" && <DetailBlock title="Molecular identity" icon={FlaskConical}><dl className="grid grid-cols-2 gap-4 text-sm"><div><dt className="text-xs text-muted-foreground">Formula</dt><dd className="mt-1 font-mono text-secondary">{path.formula}</dd></div><div><dt className="text-xs text-muted-foreground">Weight</dt><dd className="mt-1 font-mono text-secondary">{path.weight}</dd></div></dl><a href={`https://pubchem.ncbi.nlm.nih.gov/compound/${path.cid}`} target="_blank" rel="noreferrer" className="mt-4 inline-flex items-center gap-2 text-xs text-secondary hover:underline">Open PubChem CID {path.cid}<ExternalLink className="h-3.5 w-3.5" /></a></DetailBlock>}
+          {node.kind === "target" && <DetailBlock title="Pathway context" icon={Target}><p className="text-sm leading-relaxed">{path.targetDetail}</p><p className="mt-2 text-xs text-muted-foreground">Connected through {path.compound}, extracted from {path.latin}.</p></DetailBlock>}
+          <div className="rounded-xl border border-border bg-background/40 p-4"><p className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">Connected medicinal path</p><p className="mt-2 text-xs leading-relaxed text-muted-foreground">{path.document} <span className="text-foreground">→</span> {path.latin} <span className="text-foreground">→</span> {path.compound} <span className="text-foreground">→</span> {path.target}</p></div>
+        </div>
+      </aside>
+    </div>
+  );
+}
+
+function DetailBlock({ title, icon: Icon, children }: { title: string; icon: typeof Leaf; children: React.ReactNode }) {
+  return <section><h3 className="mb-3 flex items-center gap-2 text-sm font-semibold"><Icon className="h-4 w-4 text-muted-foreground" />{title}</h3>{children}</section>;
 }

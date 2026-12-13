@@ -1,33 +1,12 @@
 /*
- * Tailwind v4 entry: config lives here, with no tailwind.config.js or PostCSS plugin.
- * - Keep every @import in this top block, above @theme and the rest of the file. Install an
- *   npm package before @importing its CSS. Never @import a remote URL (web fonts, CDN CSS): the
- *   build resolves @import from the filesystem. Load those with a <link> in the head() of
- *   src/routes/__root.tsx and name the family in a --font-* token in @theme inline below.
+ * Tailwind v4 entry: design tokens live here, with no tailwind.config.js.
+ * Web fonts are loaded by link in src/routes/__root.tsx.
  */
 @import "tailwindcss" source(none);
 @source "../src";
 @import "tw-animate-css";
 
 @custom-variant dark (&:is(.dark *));
-
-/*
- * Design system definition.
- *
- * The design lives in this file: oklch color tokens on the shadcn variables
- * (--background, --foreground, --primary, --secondary, --muted, --accent, ...) plus
- * new tokens as needed, font tokens, and custom styles and animations.
- *
- * The @theme inline block maps CSS custom properties to Tailwind utility
- * classes (e.g. --color-primary -> bg-primary, text-primary).
- *
- * The :root and .dark blocks define the actual color values using oklch.
- * All colors MUST use oklch format.
- *
- * To add a new semantic color:
- * 1. Add the variable to :root (light value) and .dark (dark value)
- * 2. Register it in @theme inline as --color-<name>: var(--<name>)
- */
 
 @theme inline {
   --radius-sm: calc(var(--radius) - 4px);
@@ -51,6 +30,8 @@
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
+  --color-target: var(--target);
+  --color-target-foreground: var(--target-foreground);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
   --color-border: var(--border);
@@ -74,59 +55,58 @@
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
   --shadow-glow: var(--glow-primary);
   --shadow-glow-cyan: var(--glow-secondary);
+  --shadow-glow-target: var(--glow-target);
 }
 
 :root {
   --radius: 0.75rem;
-  --background: oklch(0.155 0.016 262);
+  --background: oklch(0.145 0.02 264);
   --foreground: oklch(0.98 0.005 250);
-  --card: oklch(0.215 0.03 258);
+  --card: oklch(0.21 0.035 260);
   --card-foreground: oklch(0.98 0.005 250);
-  --popover: oklch(0.215 0.03 258);
+  --popover: oklch(0.21 0.035 260);
   --popover-foreground: oklch(0.98 0.005 250);
-  --primary: oklch(0.696 0.149 163);
+  --primary: oklch(0.696 0.149 162);
   --primary-foreground: oklch(0.16 0.03 165);
   --secondary: oklch(0.715 0.126 215);
   --secondary-foreground: oklch(0.17 0.03 220);
-  --muted: oklch(0.25 0.03 258);
+  --muted: oklch(0.279 0.041 260);
   --muted-foreground: oklch(0.72 0.02 255);
-  --accent: oklch(0.769 0.165 70);
+  --accent: oklch(0.769 0.155 70);
   --accent-foreground: oklch(0.2 0.04 60);
+  --target: oklch(0.627 0.265 303);
+  --target-foreground: oklch(0.98 0.01 303);
   --destructive: oklch(0.65 0.21 25);
   --destructive-foreground: oklch(0.98 0 0);
-  --border: oklch(1 0 0 / 9%);
-  --input: oklch(1 0 0 / 12%);
-  --ring: oklch(0.696 0.149 163);
-  --chart-1: oklch(0.696 0.149 163);
+  --border: oklch(0.279 0.041 260);
+  --input: oklch(0.32 0.04 260);
+  --ring: oklch(0.696 0.149 162);
+  --chart-1: oklch(0.696 0.149 162);
   --chart-2: oklch(0.715 0.126 215);
-  --chart-3: oklch(0.769 0.165 70);
-  --chart-4: oklch(0.6 0.02 255);
+  --chart-3: oklch(0.769 0.155 70);
+  --chart-4: oklch(0.627 0.265 303);
   --chart-5: oklch(0.65 0.21 25);
-  --sidebar: oklch(0.215 0.03 258);
+  --sidebar: oklch(0.21 0.035 260);
   --sidebar-foreground: oklch(0.98 0.005 250);
-  --sidebar-primary: oklch(0.696 0.149 163);
+  --sidebar-primary: oklch(0.696 0.149 162);
   --sidebar-primary-foreground: oklch(0.16 0.03 165);
-  --sidebar-accent: oklch(0.25 0.03 258);
+  --sidebar-accent: oklch(0.279 0.041 260);
   --sidebar-accent-foreground: oklch(0.98 0.005 250);
-  --sidebar-border: oklch(1 0 0 / 9%);
-  --sidebar-ring: oklch(0.696 0.149 163);
-  --glow-primary: 0 0 24px -4px color-mix(in oklab, var(--primary) 70%, transparent);
-  --glow-secondary: 0 0 24px -4px color-mix(in oklab, var(--secondary) 70%, transparent);
+  --sidebar-border: oklch(0.279 0.041 260);
+  --sidebar-ring: oklch(0.696 0.149 162);
+  --glow-primary: 0 0 24px -4px color-mix(in oklab, var(--primary) 60%, transparent);
+  --glow-secondary: 0 0 24px -4px color-mix(in oklab, var(--secondary) 60%, transparent);
+  --glow-target: 0 0 24px -4px color-mix(in oklab, var(--target) 60%, transparent);
 }
 
 @layer base {
-  * {
-    border-color: var(--color-border);
-  }
-
-  body {
-    background-color: var(--color-background);
-    color: var(--color-foreground);
-  }
+  * { border-color: var(--color-border); }
+  body { background-color: var(--color-background); color: var(--color-foreground); }
+  ::selection { background: color-mix(in oklab, var(--primary) 30%, transparent); }
 }
 
 @utility bg-grid {
-  background-image: linear-gradient(color-mix(in oklab, var(--foreground) 4%, transparent) 1px, transparent 1px),
-    linear-gradient(90deg, color-mix(in oklab, var(--foreground) 4%, transparent) 1px, transparent 1px);
+  background-image: linear-gradient(color-mix(in oklab, var(--foreground) 3%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in oklab, var(--foreground) 3%, transparent) 1px, transparent 1px);
   background-size: 40px 40px;
 }

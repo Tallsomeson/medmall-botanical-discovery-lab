@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as BenchmarkRouteImport } from './routes/benchmark'
+import { Route as DocumentScannerRouteImport } from './routes/document-scanner'
 import { Route as DrugLeadsRouteImport } from './routes/drug-leads'
 import { Route as KnowledgeGraphRouteImport } from './routes/knowledge-graph'
 
@@ -22,6 +23,11 @@ const IndexRoute = IndexRouteImport.update({
 const BenchmarkRoute = BenchmarkRouteImport.update({
   id: '/benchmark',
   path: '/benchmark',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DocumentScannerRoute = DocumentScannerRouteImport.update({
+  id: '/document-scanner',
+  path: '/document-scanner',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DrugLeadsRoute = DrugLeadsRouteImport.update({
@@ -38,12 +44,14 @@ const KnowledgeGraphRoute = KnowledgeGraphRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/benchmark': typeof BenchmarkRoute
+  '/document-scanner': typeof DocumentScannerRoute
   '/drug-leads': typeof DrugLeadsRoute
   '/knowledge-graph': typeof KnowledgeGraphRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/benchmark': typeof BenchmarkRoute
+  '/document-scanner': typeof DocumentScannerRoute
   '/drug-leads': typeof DrugLeadsRoute
   '/knowledge-graph': typeof KnowledgeGraphRoute
 }
@@ -51,20 +59,38 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/benchmark': typeof BenchmarkRoute
+  '/document-scanner': typeof DocumentScannerRoute
   '/drug-leads': typeof DrugLeadsRoute
   '/knowledge-graph': typeof KnowledgeGraphRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/benchmark' | '/drug-leads' | '/knowledge-graph'
+  fullPaths:
+    | '/'
+    | '/benchmark'
+    | '/document-scanner'
+    | '/drug-leads'
+    | '/knowledge-graph'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/benchmark' | '/drug-leads' | '/knowledge-graph'
-  id: '__root__' | '/' | '/benchmark' | '/drug-leads' | '/knowledge-graph'
+  to:
+    | '/'
+    | '/benchmark'
+    | '/document-scanner'
+    | '/drug-leads'
+    | '/knowledge-graph'
+  id:
+    | '__root__'
+    | '/'
+    | '/benchmark'
+    | '/document-scanner'
+    | '/drug-leads'
+    | '/knowledge-graph'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   BenchmarkRoute: typeof BenchmarkRoute
+  DocumentScannerRoute: typeof DocumentScannerRoute
   DrugLeadsRoute: typeof DrugLeadsRoute
   KnowledgeGraphRoute: typeof KnowledgeGraphRoute
 }
@@ -83,6 +109,13 @@ declare module '@tanstack/react-router' {
       path: '/benchmark'
       fullPath: '/benchmark'
       preLoaderRoute: typeof BenchmarkRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/document-scanner': {
+      id: '/document-scanner'
+      path: '/document-scanner'
+      fullPath: '/document-scanner'
+      preLoaderRoute: typeof DocumentScannerRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/drug-leads': {
@@ -105,6 +138,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   BenchmarkRoute: BenchmarkRoute,
+  DocumentScannerRoute: DocumentScannerRoute,
   DrugLeadsRoute: DrugLeadsRoute,
   KnowledgeGraphRoute: KnowledgeGraphRoute,
 }
