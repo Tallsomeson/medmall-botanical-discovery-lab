@@ -95,7 +95,8 @@ export function findDiscoveryPath(query: string): DiscoveryPath | null {
 export type GraphKind = "document" | "plant" | "compound" | "target";
 export type GraphNode = {
   id: string;
-  pathId: string;
+  pathId?: string;
+  properties?: Record<string, unknown>;
   kind: GraphKind;
   label: string;
   meta: string;

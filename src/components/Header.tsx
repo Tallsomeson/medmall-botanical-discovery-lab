@@ -29,10 +29,6 @@ export function Header() {
           </div>
         </nav>
         <div className="ml-auto flex items-center gap-2">
-          <span className="hidden items-center gap-2 rounded-full border border-primary/30 bg-primary/5 px-3 py-1.5 font-mono text-[10px] text-primary md:flex" title="Demonstration graph status">
-            <span className="relative flex h-2 w-2"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary opacity-60" /><span className="relative inline-flex h-2 w-2 rounded-full bg-primary" /></span>
-            <span className="hidden 2xl:inline">Live Graph: 1,420 Nodes Active</span><span className="2xl:hidden">Live Graph</span>
-          </span>
           <span className="hidden items-center gap-2 rounded-full border border-border bg-card px-3 py-1.5 font-mono text-[10px] text-muted-foreground sm:flex"><Github className="h-3.5 w-3.5" /> GitHub Sync</span>
         </div>
       </div>

@@ -30,3 +30,7 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+.hydradb/
+backend/.env
+backend/.venv/
+__pycache__/

@@ -1,8 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Fragment, useState, type FormEvent } from "react";
+import { Fragment, useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowRight, BadgeCheck, Dna, FileText, FlaskConical, Leaf, Search, Sparkles, Target } from "lucide-react";
 import { PageIntro, meta } from "@/components/PageIntro";
 import { DISCOVERY_PATHS, findDiscoveryPath, type DiscoveryPath } from "@/lib/medmall-data";
+import { medmallApi, type LiveSearch } from "@/lib/medmall-api";
 
 export const Route = createFileRoute("/")({
   head: () => meta("Discovery Search — Medmall", "Trace traditional botanical knowledge through plants, compounds, and modern medicinal targets."),
@@ -18,15 +19,45 @@ const QUICK_SEARCHES = [
 function DiscoverySearch() {
   const [query, setQuery] = useState("");
   const [result, setResult] = useState<DiscoveryPath | null>(DISCOVERY_PATHS[0] ?? null);
+  const [live, setLive] = useState<LiveSearch | null>(null);
+  const [status, setStatus] = useState<"sample" | "loading" | "live" | "fallback" | "no-match">("sample");
+  const inFlight = useRef<AbortController | null>(null);
+
+  useEffect(() => () => inFlight.current?.abort(), []);
+
+  async function runSearch(prompt: string, sample: DiscoveryPath | null) {
+    if (!prompt.trim()) return;
+    inFlight.current?.abort();
+    const controller = new AbortController();
+    inFlight.current = controller;
+    setResult(sample ?? DISCOVERY_PATHS[0] ?? null);
+    setLive(null);
+    setStatus("loading");
+    try {
+      const response = await medmallApi.search(prompt, AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]));
+      if (controller.signal.aborted) return;
+      if (sample && !response.path?.some((step) =>
+        step.type.toLowerCase() === "compound" &&
+        step.name.trim().toLowerCase() === sample.compound.trim().toLowerCase()
+      )) {
+        setStatus("no-match");
+        return;
+      }
+      setLive(response);
+      setStatus("live");
+    } catch {
+      if (!controller.signal.aborted) setStatus("fallback");
+    }
+  }
 
   function search(event: FormEvent) {
     event.preventDefault();
-    setResult(findDiscoveryPath(query));
+    void runSearch(query.trim(), findDiscoveryPath(query));
   }
 
   function chooseQuickSearch(id: string, label: string) {
     setQuery(label);
-    setResult(DISCOVERY_PATHS.find((path) => path.id === id) ?? null);
+    void runSearch(label, DISCOVERY_PATHS.find((path) => path.id === id) ?? null);
   }
 
   return (
@@ -62,14 +93,55 @@ function DiscoverySearch() {
         ))}
       </div>
 
-      {result ? <PathResult path={result} /> : (
+      <p role="status" className="mx-auto mt-4 max-w-5xl text-xs text-muted-foreground">
+        {status === "loading" ? "Searching live graph · Showing sample"
+          : status === "fallback" ? "Live search unavailable · Showing sample"
+          : status === "no-match" ? "No matching live traversal · Showing the selected sample"
+          : status === "live" ? "Live graph results" : "Sample result"}
+      </p>
+      {live?.path?.length ? <LivePath result={live} /> : status !== "live" && result ? <PathResult path={result} /> : (
         <section className="mx-auto mt-10 max-w-5xl rounded-2xl border border-dashed border-border bg-card/50 p-12 text-center">
           <Dna className="mx-auto mb-4 h-9 w-9 text-muted-foreground" />
-          <h2 className="text-xl font-semibold">No direct path in this demonstration dataset</h2>
+          <h2 className="text-xl font-semibold">No matching traversal path</h2>
           <p className="mx-auto mt-2 max-w-xl text-sm text-muted-foreground">Try one of the three suggested searches above to explore a document-to-target connection.</p>
         </section>
       )}
     </>
+  );
+}
+
+function LivePath({ result }: { result: LiveSearch }) {
+  const path = result.path ?? [];
+  return (
+    <section className="mx-auto mt-8 max-w-6xl rounded-2xl border border-border bg-card p-6">
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-xl font-semibold">{path.length - 1}-Hop Graph Traversal</h2>
+        {result.confidence_score != null && <p className="text-sm text-primary">
+          Confidence score <strong>{Math.round(result.confidence_score * 100)}%</strong>
+        </p>}
+      </div>
+      <ol className="flex flex-col gap-2 lg:flex-row lg:items-center">
+        {path.map((step, index) => <li key={`${index}-${step.name}`} className="flex min-w-0 flex-1 items-center gap-2">
+          <div className="min-w-0 flex-1 rounded-xl border border-border bg-background/40 p-4">
+            <p className="font-mono text-xs uppercase text-muted-foreground">{step.type}</p>
+            <p className="break-words font-medium">{step.name}</p>
+          </div>
+          {index < path.length - 1 && <ArrowRight className="hidden h-4 w-4 shrink-0 text-muted-foreground lg:block" />}
+        </li>)}
+      </ol>
+      <div className="mt-6 grid gap-4 md:grid-cols-2">
+        <div className="rounded-xl border border-accent/25 bg-accent/5 p-4">
+          <h3 className="mb-2 text-sm font-medium text-accent">Historical source quote</h3>
+          {result.provenance_quote ? <blockquote>{result.provenance_quote}</blockquote> : <p className="text-sm text-muted-foreground">No quote supplied.</p>}
+          {result.source && <cite className="mt-2 block text-xs text-muted-foreground">{result.source}</cite>}
+        </div>
+        <div className="rounded-xl border border-secondary/25 bg-background/40 p-4">
+          <h3 className="mb-2 text-sm font-medium text-secondary">PubChem SMILES</h3>
+          {result.smiles ? <code className="break-all text-xs">{result.smiles}</code> : <p className="text-sm text-muted-foreground">No structure supplied.</p>}
+          {result.cid != null && <a href={`https://pubchem.ncbi.nlm.nih.gov/compound/${encodeURIComponent(result.cid)}`} target="_blank" rel="noreferrer" className="mt-2 block text-xs text-secondary">PubChem CID {result.cid}</a>}
+        </div>
+      </div>
+    </section>
   );
 }
 

@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { BadgeCheck, ExternalLink, FileText, FlaskConical, Leaf, MapPin, Network, ShieldCheck, Target, X } from "lucide-react";
 import { PageIntro, meta } from "@/components/PageIntro";
 import { DISCOVERY_PATHS, GRAPH_EDGES, GRAPH_NODES, type GraphKind, type GraphNode } from "@/lib/medmall-data";
+import { medmallApi, type LiveGraph } from "@/lib/medmall-api";
 
 export const Route = createFileRoute("/knowledge-graph")({
   head: () => meta("Knowledge Network — Medmall", "Explore an interactive network of historical documents, African plants, compounds, and medical targets."),
@@ -19,16 +20,44 @@ const FILTERS: { id: Filter; label: string }[] = [
 ];
 const COLORS: Record<GraphKind, string> = { document: "var(--accent)", plant: "var(--primary)", compound: "var(--secondary)", target: "var(--target)" };
 const KIND_LABELS: Record<GraphKind, string> = { document: "Historical document", plant: "Botanical plant", compound: "Chemical compound", target: "Medical target" };
+const KINDS = Object.keys(KIND_LABELS) as GraphKind[];
+
+function layoutGraph(graph: LiveGraph): GraphNode[] {
+  const rows = new Map<GraphKind, number>();
+  return graph.nodes.map((node) => {
+    const row = rows.get(node.type) ?? 0;
+    rows.set(node.type, row + 1);
+    return {
+      id: node.id, label: node.label, kind: node.type, properties: node.properties,
+      meta: KIND_LABELS[node.type], x: 120 + KINDS.indexOf(node.type) * 255, y: 110 + row * 150,
+    };
+  });
+}
 
 function KnowledgeNetwork() {
   const [filter, setFilter] = useState<Filter>("all");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
-  const selected = GRAPH_NODES.find((node) => node.id === selectedId);
-  const hovered = GRAPH_NODES.find((node) => node.id === hoveredId);
-  const visibleNodes = filter === "all" ? GRAPH_NODES : GRAPH_NODES.filter((node) => node.kind === filter);
+  const [liveGraph, setLiveGraph] = useState<LiveGraph | null>(null);
+  const [loading, setLoading] = useState(true);
+  const nodes = liveGraph ? layoutGraph(liveGraph) : GRAPH_NODES;
+  const edges = liveGraph?.edges.map((edge) => [edge.source, edge.target, edge.label] as const)
+    ?? GRAPH_EDGES.map(([source, target]) => [source, target, undefined] as const);
+  const canvasHeight = nodes.reduce((height, node) => Math.max(height, node.y + 110), 650);
+  const selected = nodes.find((node) => node.id === selectedId);
+  const hovered = nodes.find((node) => node.id === hoveredId);
+  const visibleNodes = filter === "all" ? nodes : nodes.filter((node) => node.kind === filter);
   const visibleIds = new Set(visibleNodes.map((node) => node.id));
-  const byId = new Map(GRAPH_NODES.map((node) => [node.id, node]));
+  const byId = new Map(nodes.map((node) => [node.id, node]));
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void medmallApi.graph(AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]))
+      .then((graph) => { if (!controller.signal.aborted) setLiveGraph(graph); })
+      .catch(() => {})
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    return () => controller.abort();
+  }, []);
 
   useEffect(() => {
     function closeOnEscape(event: KeyboardEvent) { if (event.key === "Escape") setSelectedId(null); }
@@ -51,25 +80,27 @@ function KnowledgeNetwork() {
               </button>
             ))}
           </div>
-          <div className="hidden items-center gap-2 rounded-full border border-primary/30 bg-background/90 px-3 py-1.5 font-mono text-[10px] text-primary md:flex"><Network className="h-3.5 w-3.5" /> 12 entities · 9 relationships</div>
+          <div className="hidden items-center gap-2 rounded-full border border-primary/30 bg-background/90 px-3 py-1.5 font-mono text-[10px] text-primary md:flex"><Network className="h-3.5 w-3.5" /> {nodes.length} entities · {edges.length} relationships</div>
         </div>
 
-        <div className="relative h-[680px] overflow-x-auto pt-12">
-          <svg viewBox="0 0 1010 650" className="h-full min-w-[850px]" role="img" aria-label="Interactive medicinal knowledge graph">
+        <p role="status" className="px-5 pt-20 text-xs text-muted-foreground md:pt-16">{loading ? "Loading live graph · Showing samples" : liveGraph ? "Live graph" : "Local API unavailable · Showing samples"}</p>
+        <div className="relative max-h-[680px] overflow-auto">
+          {!visibleNodes.length && <p className="p-8 text-center text-sm text-muted-foreground">No nodes to display.</p>}
+          <svg viewBox={`0 0 1010 ${canvasHeight}`} className="w-full min-w-[850px]" role="img" aria-label="Interactive medicinal knowledge graph">
             <defs>
               <pattern id="network-grid" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M32 0H0V32" fill="none" stroke="var(--border)" strokeWidth=".6" opacity=".45" /></pattern>
             </defs>
-            <rect width="1010" height="650" fill="url(#network-grid)" />
-            {GRAPH_EDGES.map(([fromId, toId]) => {
+            <rect width="1010" height={canvasHeight} fill="url(#network-grid)" />
+            {edges.map(([fromId, toId, label]) => {
               const from = byId.get(fromId);
               const to = byId.get(toId);
               if (!from || !to || !visibleIds.has(fromId) || !visibleIds.has(toId)) return null;
-              const active = selected?.pathId === from.pathId;
+              const active = !!selected && (selected.id === fromId || selected.id === toId || (!!selected.pathId && selected.pathId === from.pathId));
               const middle = (from.x + to.x) / 2;
-              return <path key={`${fromId}-${toId}`} d={`M${from.x},${from.y} C${middle},${from.y} ${middle},${to.y} ${to.x},${to.y}`} fill="none" stroke={active ? COLORS[from.kind] : "var(--border)"} strokeWidth={active ? 3 : 1.5} opacity={selected && !active ? 0.25 : 0.9} className="transition-all" />;
+              return <path key={`${fromId}-${toId}-${label ?? ""}`} d={`M${from.x},${from.y} C${middle},${from.y} ${middle},${to.y} ${to.x},${to.y}`} fill="none" stroke={active ? COLORS[from.kind] : "var(--border)"} strokeWidth={active ? 3 : 1.5} opacity={selected && !active ? 0.25 : 0.9} className="transition-all">{label && <title>{label}</title>}</path>;
             })}
             {visibleNodes.map((node) => {
-              const active = selected?.pathId === node.pathId;
+              const active = selected?.id === node.id || (!!selected?.pathId && selected.pathId === node.pathId);
               return (
                 <g
                   key={node.id}
@@ -96,7 +127,7 @@ function KnowledgeNetwork() {
           </svg>
 
           {hovered && visibleIds.has(hovered.id) && (
-            <div className="pointer-events-none absolute z-20 hidden w-64 rounded-xl border border-border bg-popover p-4 shadow-2xl sm:block" style={{ left: `${(hovered.x / 1010) * 100}%`, top: `${(hovered.y / 650) * 100 + 7}%`, transform: "translate(-50%, -100%)" }}>
+            <div className="pointer-events-none absolute z-20 hidden w-64 rounded-xl border border-border bg-popover p-4 shadow-2xl sm:block" style={{ left: `${(hovered.x / 1010) * 100}%`, top: `${(hovered.y / canvasHeight) * 100}%`, transform: "translate(-50%, -100%)" }}>
               <p className="font-mono text-[10px] uppercase tracking-wider" style={{ color: COLORS[hovered.kind] }}>{KIND_LABELS[hovered.kind]}</p>
               <p className="mt-1 text-sm font-semibold">{hovered.label}</p>
               <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{hovered.meta}</p>
@@ -125,17 +156,16 @@ function NodeIcon({ node }: { node: GraphNode }) {
 
 function DetailsDrawer({ node, onClose }: { node: GraphNode; onClose: () => void }) {
   const path = DISCOVERY_PATHS.find((item) => item.id === node.pathId);
-  if (!path) return null;
   return (
     <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true" aria-label={`${node.label} details`}>
       <button aria-label="Close details" onClick={onClose} className="absolute inset-0 bg-background/75 backdrop-blur-sm" />
       <aside className="relative h-full w-full max-w-md overflow-y-auto border-l border-border bg-card p-6 shadow-2xl">
         <div className="flex items-start justify-between gap-4">
-          <div><span className="font-mono text-[10px] uppercase tracking-[0.18em]" style={{ color: COLORS[node.kind] }}>{KIND_LABELS[node.kind]}</span><h2 className="mt-2 text-2xl font-semibold">{node.label}</h2><p className="mt-1 text-sm italic text-muted-foreground">{node.kind === "plant" ? path.plant : node.meta}</p></div>
+          <div><span className="font-mono text-[10px] uppercase tracking-[0.18em]" style={{ color: COLORS[node.kind] }}>{KIND_LABELS[node.kind]}</span><h2 className="mt-2 text-2xl font-semibold">{node.label}</h2><p className="mt-1 text-sm italic text-muted-foreground">{node.kind === "plant" && path ? path.plant : node.meta}</p></div>
           <button autoFocus onClick={onClose} aria-label="Close panel" className="rounded-lg border border-border p-2 text-muted-foreground transition hover:bg-muted hover:text-foreground"><X className="h-4 w-4" /></button>
         </div>
 
-        <div className="mt-7 space-y-5">
+        {path ? <div className="mt-7 space-y-5">
           {node.kind === "plant" && <>
             <DetailBlock title="Local synonyms" icon={Leaf}><div className="flex flex-wrap gap-2">{path.synonyms.map((name) => <span key={name} className="rounded-full bg-primary/10 px-3 py-1 text-xs text-primary">{name}</span>)}</div></DetailBlock>
             <DetailBlock title="Botanical taxonomy" icon={BadgeCheck}><dl className="grid grid-cols-2 gap-4 text-sm"><div><dt className="text-xs text-muted-foreground">Family</dt><dd className="mt-1">{path.family}</dd></div><div><dt className="text-xs text-muted-foreground">Taxonomy ID</dt><dd className="mt-1 font-mono text-primary">{path.taxonomyId}</dd></div></dl></DetailBlock>
@@ -146,7 +176,15 @@ function DetailsDrawer({ node, onClose }: { node: GraphNode; onClose: () => void
           {node.kind === "compound" && <DetailBlock title="Molecular identity" icon={FlaskConical}><dl className="grid grid-cols-2 gap-4 text-sm"><div><dt className="text-xs text-muted-foreground">Formula</dt><dd className="mt-1 font-mono text-secondary">{path.formula}</dd></div><div><dt className="text-xs text-muted-foreground">Weight</dt><dd className="mt-1 font-mono text-secondary">{path.weight}</dd></div></dl><a href={`https://pubchem.ncbi.nlm.nih.gov/compound/${path.cid}`} target="_blank" rel="noreferrer" className="mt-4 inline-flex items-center gap-2 text-xs text-secondary hover:underline">Open PubChem CID {path.cid}<ExternalLink className="h-3.5 w-3.5" /></a></DetailBlock>}
           {node.kind === "target" && <DetailBlock title="Pathway context" icon={Target}><p className="text-sm leading-relaxed">{path.targetDetail}</p><p className="mt-2 text-xs text-muted-foreground">Connected through {path.compound}, extracted from {path.latin}.</p></DetailBlock>}
           <div className="rounded-xl border border-border bg-background/40 p-4"><p className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">Connected medicinal path</p><p className="mt-2 text-xs leading-relaxed text-muted-foreground">{path.document} <span className="text-foreground">→</span> {path.latin} <span className="text-foreground">→</span> {path.compound} <span className="text-foreground">→</span> {path.target}</p></div>
-        </div>
+        </div> : <DetailBlock title="Node properties" icon={FileText}>
+          <dl className="space-y-4 text-sm">
+            {Object.entries(node.properties ?? {}).filter(([, value]) => value != null).map(([key, value]) =>
+              <div key={key}><dt className="capitalize text-muted-foreground">{key.replaceAll("_", " ")}</dt>
+                <dd className="break-all">{typeof value === "object" ? JSON.stringify(value) : String(value)}</dd></div>
+            )}
+          </dl>
+          {!Object.values(node.properties ?? {}).some((value) => value != null) && <p className="text-sm text-muted-foreground">No additional properties.</p>}
+        </DetailBlock>}
       </aside>
     </div>
   );

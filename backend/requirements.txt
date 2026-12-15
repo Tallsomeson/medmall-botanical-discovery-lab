@@ -1,0 +1,8 @@
+fastapi>=0.110,<1
+uvicorn>=0.28,<1
+selfgraph==0.3.0
+neo4j>=5.18,<7
+requests>=2.31,<3
+pydantic>=2.6,<3
+python-dotenv>=1,<2
+python-multipart>=0.0.9,<1
