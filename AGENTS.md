@@ -28,3 +28,8 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Medmall architecture
+- Keep anonymous hosted AI extraction in medmall-ai.functions.ts with server-only model/reference helpers and client-safe validation contracts; credentials and prompts must never enter client code.
+- Keep hosted analysis separate from local FastAPI/HydraDB ingestion; hosted results never imply persistence and benchmark reports remain untouched.
+- Limit hosted inference with bounded, ephemeral hashed-address counters only, not stored documents; this is explicitly best-effort across server instances.

@@ -1,4 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { useMutation } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { analyzeBotanicalExcerpt } from "@/lib/medmall-ai.functions";
+import { AI_INPUT_LIMIT } from "@/lib/medmall-ai";
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { BadgeCheck, Check, ChevronDown, CloudUpload, FileCheck2, FileText, LoaderCircle, ScanText } from "lucide-react";
 import { toast } from "sonner";
@@ -81,6 +85,9 @@ function DocumentScanner() {
   const [fileName, setFileName] = useState(SAMPLE_NAME);
   const [file, setFile] = useState<File>();
   const [apiKey, setApiKey] = useState("");
+  const [excerpt, setExcerpt] = useState(SAMPLES[SAMPLE_NAME] ?? "");
+  const analyze = useServerFn(analyzeBotanicalExcerpt);
+  const hosted = useMutation({ mutationFn: analyze, retry: false });
   const [pipelineStep, setPipelineStep] = useState(0);
   const [status, setStatus] = useState<"sample" | "ready" | "processing" | "complete" | "fallback">("sample");
   const [message, setMessage] = useState("Showing sample entities.");
@@ -127,7 +134,7 @@ function DocumentScanner() {
   }
 
   function loadFile(file?: File) {
-    if (!file) return;
+    if (!file || hosted.isPending) return;
     const extension = file.name.split(".").pop()?.toLowerCase();
     if (extension !== "pdf" && extension !== "txt") {
       toast.error("Choose a PDF or TXT document.");
@@ -140,6 +147,7 @@ function DocumentScanner() {
     inFlight.current?.abort();
     setFile(file);
     setFileName(file.name);
+    hosted.reset();
     setRows(freshRows());
     setLiveResult(null);
     setPipelineStep(0);
@@ -189,12 +197,18 @@ function DocumentScanner() {
           <label htmlFor="sample-document" className="mt-5 block text-xs font-medium text-muted-foreground">Or load a sample document</label>
           <div className="relative mt-2">
             <FileText className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-accent" />
-            <select id="sample-document" value={file || status === "sample" ? "" : fileName} onChange={(event) => { if (event.target.value) { setFile(undefined); void runPipeline(event.target.value); } }} className="w-full appearance-none rounded-lg border border-input bg-background py-3 pl-10 pr-10 text-sm outline-none focus:border-accent/60">
+            <select id="sample-document" disabled={processing || hosted.isPending} value={file ? "" : fileName} onChange={(event) => { if (event.target.value) { setFile(undefined); setFileName(event.target.value); setExcerpt(SAMPLES[event.target.value] ?? ""); hosted.reset(); setStatus("sample"); setMessage("Showing sample entities. Choose hosted AI analysis or local Ingest."); setRows(freshRows()); setLiveResult(null); setPipelineStep(0); } }} className="w-full appearance-none rounded-lg border border-input bg-background py-3 pl-10 pr-10 text-sm outline-none focus:border-accent/60">
               <option value="" disabled>Choose an illustrative sample</option>
               {Object.keys(SAMPLES).map((name) => <option key={name} value={name}>{name}</option>)}
             </select>
             <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           </div>
+          <label htmlFor="hosted-excerpt" className="mt-5 block text-xs font-medium text-muted-foreground">Botanical excerpt for hosted AI</label>
+          <textarea id="hosted-excerpt" value={excerpt} disabled={hosted.isPending} maxLength={AI_INPUT_LIMIT} onChange={(event) => { setExcerpt(event.target.value); hosted.reset(); }} rows={5} className="mt-2 w-full rounded-lg border border-input bg-background p-3 text-sm outline-none focus:border-secondary/60" />
+          <p className="mt-2 text-xs text-muted-foreground">{excerpt.length} / {AI_INPUT_LIMIT} characters · Anonymous hosted demo · No API key needed. One AI call per analysis; three per minute, best effort. No HydraDB write.</p>
+          <p className="mt-2 text-xs text-muted-foreground">Clicking Analyze sends this excerpt to Lovable AI, GBIF and PubChem. Medmall does not save documents; AI request content may be retained in project AI logs. Use public, non-sensitive text only.</p>
+          <button disabled={hosted.isPending || processing || !excerpt.trim()} onClick={() => hosted.mutate({ data: { text: excerpt } })} className="mt-4 flex w-full items-center justify-center gap-2 rounded-lg bg-secondary px-4 py-3 text-sm font-semibold text-secondary-foreground disabled:opacity-40">{hosted.isPending && <LoaderCircle className="h-4 w-4 animate-spin" />}{hosted.isPending ? "Analyzing with Lovable AI…" : "Analyze with Lovable AI"}</button>
+          {file && <button disabled={hosted.isPending || processing} onClick={async () => { try { const text = await readDocument(file); if (text.length > AI_INPUT_LIMIT) { toast.error("Paste a short excerpt of up to 3,000 characters for hosted analysis."); return; } setExcerpt(text); hosted.reset(); } catch { toast.error("Could not read the document text."); } }} className="mt-3 text-xs text-secondary">Use uploaded text in excerpt editor</button>}
         </section>
 
         <section className="rounded-2xl border border-border bg-card p-5 md:p-6">
@@ -213,9 +227,22 @@ function DocumentScanner() {
               </div>;
             })}
           </div>
-          <button disabled={processing} onClick={() => void runPipeline(fileName, file)} className="mt-7 w-full rounded-lg border border-secondary/30 bg-secondary/5 py-2.5 text-sm font-medium text-secondary transition hover:bg-secondary/10 disabled:cursor-not-allowed disabled:opacity-40">Ingest</button>
+          <button disabled={processing || hosted.isPending} onClick={() => void runPipeline(fileName, file)} className="mt-7 w-full rounded-lg border border-secondary/30 bg-secondary/5 py-2.5 text-sm font-medium text-secondary transition hover:bg-secondary/10 disabled:cursor-not-allowed disabled:opacity-40">Ingest</button>
         </section>
       </div>
+
+      <section aria-label="Hosted AI results" className="mt-6 rounded-2xl border border-secondary/25 bg-card p-5 md:p-6">
+        <h2 className="font-semibold text-secondary">Hosted AI analysis · Not committed to HydraDB</h2>
+        <div role="status" className="mt-3 text-sm text-muted-foreground">{hosted.isPending ? "Extracting explicit claims and checking live GBIF / PubChem references…" : hosted.error ? "Hosted analysis failed. Your excerpt and labeled sample preview are still available." : hosted.data?.error ?? (hosted.data ? (hosted.data.mentions.length ? "Real model response · Source quotes validated verbatim." : "No explicit botanical relationships found. No fields were invented.") : "Choose a sample or paste an excerpt, then Analyze with Lovable AI.")}</div>
+        {hosted.data && <p className="mt-2 font-mono text-xs text-muted-foreground">Model: {hosted.data.model}</p>}
+        {hosted.data?.warnings.map((warning) => <p key={warning} className="mt-3 text-sm text-accent">{warning}</p>)}
+        <div className="mt-4 space-y-4">{hosted.data?.mentions.map((mention, index) => <article key={index} className="rounded-xl border border-border bg-background/40 p-4">
+          <div className="flex flex-wrap gap-3"><h3 className="font-semibold text-primary">{mention.plant}</h3>{mention.compound && <span className="font-mono text-secondary">{mention.compound}</span>}</div>
+          <p className="mt-2 text-xs text-muted-foreground">Molecular target: {mention.target ?? "Not explicitly stated"}</p>
+          <blockquote className="mt-3 border-l-2 border-accent pl-3 text-sm text-accent">{mention.quote}</blockquote>
+          <dl className="mt-4 grid gap-2 text-xs sm:grid-cols-2"><div><dt className="text-muted-foreground">GBIF taxonomy match</dt><dd className="mt-1">{mention.taxonomy.status}{mention.taxonomy.name ? ` · ${mention.taxonomy.name}` : ""}{mention.taxonomy.family ? ` · ${mention.taxonomy.family}` : ""}</dd>{mention.taxonomy.key && <a className="text-primary underline" href={`https://www.gbif.org/species/${mention.taxonomy.key}`} target="_blank" rel="noreferrer">GBIF species record</a>}</div><div><dt className="text-muted-foreground">PubChem lookup</dt><dd className="mt-1">{mention.chemical?.status ?? "No explicit compound"}</dd>{mention.chemical?.cid && <a className="text-secondary underline" href={`https://pubchem.ncbi.nlm.nih.gov/compound/${mention.chemical.cid}`} target="_blank" rel="noreferrer">PubChem CID {mention.chemical.cid}</a>}</div><div className="sm:col-span-2"><dt className="text-muted-foreground">SMILES</dt><dd className="mt-1 break-all font-mono text-secondary">{mention.chemical?.smiles ?? "Not available"}</dd></div></dl>
+        </article>)}</div>
+      </section>
 
       <section className="mt-6 overflow-hidden rounded-2xl border border-border bg-card">
         <div className="flex flex-col gap-4 border-b border-border p-5 md:flex-row md:items-center md:justify-between">

@@ -1,8 +1,5 @@
-# Medmall update
-
-- [ ] Replace the default view with Discovery Search and medicinal path results.
-- [ ] Upgrade Knowledge Network filters, node details, and provenance drawer.
-- [ ] Add Document Scanner upload, processing pipeline, and review table.
-- [ ] Rebuild Benchmark with comparison metrics and simulated terminal.
-- [ ] Update navigation, metadata, responsive styling, and route tests.
-- [ ] Verify the four primary flows in the browser and commit the update.
+# Hosted Medmall AI demo
+- [x] Add anonymous validated server-side extraction, live references and approved best-effort limit.
+- [x] Add separate hosted scanner action, excerpt editor and honest results while preserving local ingestion.
+- [x] Exercise validation rules, both sample inputs, empty/error states and AI request logs.
+- [ ] Publish and verify signed-out hosted analysis; report any unverified steps.

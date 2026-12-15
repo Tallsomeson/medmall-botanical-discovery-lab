@@ -1,8 +1,11 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Route as DocumentRoute } from "@/routes/document-scanner";
 import { Route as DiscoveryRoute } from "@/routes/index";
 import { Route as GraphRoute } from "@/routes/knowledge-graph";
+
+vi.mock("@tanstack/react-start", async (original) => ({ ...await original<object>(), useServerFn: (fn: unknown) => fn }));
 
 const DocumentScanner = DocumentRoute.options.component!;
 const DiscoverySearch = DiscoveryRoute.options.component!;
@@ -22,10 +25,11 @@ afterEach(() => {
 describe("FastAPI-connected views", () => {
   it("posts the selected sample text and updates the pipeline from the ingest response", async () => {
     const fetch = mockApi({ status: "Committed to HydraDB", entities: 1, relations: 0 });
-    render(<DocumentScanner />);
+    render(<QueryClientProvider client={new QueryClient()}><DocumentScanner /></QueryClientProvider>);
     fireEvent.change(screen.getByLabelText("Or load a sample document"), {
       target: { value: "Kalahari_Botanical_Notes_1911.txt" },
     });
+    fireEvent.click(screen.getByRole("button", { name: "Ingest" }));
     expect(await screen.findByText("Committed to HydraDB")).toBeInTheDocument();
     expect(fetch).toHaveBeenCalledWith("http://localhost:8000/api/ingest", expect.objectContaining({
       method: "POST",
@@ -50,7 +54,7 @@ describe("FastAPI-connected views", () => {
 
   it("passes a reviewer key only in the ingest authorization header", async () => {
     const fetch = mockApi({ status: "Committed to HydraDB" });
-    render(<DocumentScanner />);
+    render(<QueryClientProvider client={new QueryClient()}><DocumentScanner /></QueryClientProvider>);
     fireEvent.change(screen.getByLabelText("OpenAI API key (optional)"), {
       target: { value: "test-reviewer-key" },
     });
